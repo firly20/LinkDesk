@@ -1,1 +1,1590 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinkDesk Enterprise — Remote Desktop & Live Radar NOC</title>
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --accent-primary: #3b82f6;
+            --accent-secondary: #6366f1;
+            --accent-glow: rgba(59, 130, 246, 0.35);
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+        .light .glass-panel {
+            background: rgba(255, 255, 255, 0.88);
+        }
+        .accent-gradient {
+            background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+        }
+        .accent-shadow {
+            box-shadow: 0 10px 25px -5px var(--accent-glow);
+        }
+        /* Animasi Radar Lingkaran Live Dashboard */
+        @keyframes radarSweep {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .radar-sweep {
+            background: conic-gradient(from 0deg, rgba(59, 130, 246, 0.28) 0deg, rgba(59, 130, 246, 0.04) 65deg, transparent 110deg);
+            animation: radarSweep 6s linear infinite;
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.95); opacity: 0.85; }
+            70% { transform: scale(1.35); opacity: 0; }
+            100% { transform: scale(1.35); opacity: 0; }
+        }
+        .pulse-ring {
+            animation: pulseRing 2.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased selection:bg-blue-500 selection:text-white transition-colors duration-200">
 
+    <!-- ==================== 1. GERBANG LOGIN OPERATOR ==================== -->
+    <div id="loginGate" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-xl">
+        <div class="absolute inset-0 overflow-hidden pointer-events-none">
+            <div class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl"></div>
+            <div class="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-indigo-600/20 blur-3xl"></div>
+        </div>
+
+        <div class="relative w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/90 p-6 sm:p-8 shadow-2xl">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl accent-gradient flex items-center justify-center text-white shadow-lg">
+                        <i data-lucide="monitor-smartphone" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                            LinkDesk <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">Enterprise</span>
+                        </h1>
+                        <p class="text-xs text-slate-400">Gerbang Autentikasi Operator NOC</p>
+                    </div>
+                </div>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> TLS 1.3
+                </span>
+            </div>
+
+            <form id="loginForm" onsubmit="handleOperatorLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1.5">Email / Akun Operator</label>
+                    <div class="relative">
+                        <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input id="loginEmail" type="email" required placeholder="nama@domain.com"
+                            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition">
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-medium text-slate-300">Kata Sandi</label>
+                        <button type="button" onclick="fillOwnerCredentials()" class="text-[11px] text-blue-400 hover:text-blue-300 font-medium transition">
+                            Isi Akun Pemilik
+                        </button>
+                    </div>
+                    <div class="relative">
+                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input id="loginPassword" type="password" required placeholder="••••••••••••"
+                            class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition">
+                        <button type="button" onclick="toggleLoginPassword()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200">
+                            <i id="loginEyeIcon" data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between text-xs">
+                    <label class="inline-flex items-center gap-2 text-slate-400 cursor-pointer">
+                        <input id="rememberMe" type="checkbox" checked class="rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500">
+                        <span>Ingat sesi di perangkat ini</span>
+                    </label>
+                    <span class="text-slate-500 font-mono text-[11px]">2FA Ready</span>
+                </div>
+
+                <div id="loginErrorMsg" class="hidden p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+                    <span>Email atau kata sandi operator tidak valid.</span>
+                </div>
+
+                <button type="submit" class="w-full py-3 rounded-xl accent-gradient accent-shadow text-white font-semibold text-sm hover:opacity-95 transition flex items-center justify-center gap-2 cursor-pointer">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    <span>Masuk ke Dashboard</span>
+                </button>
+            </form>
+
+            <div class="mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
+                <span>ID Perangkat Ini: <strong id="loginDeviceIdPreview" class="font-mono text-slate-300">--- --- ---</strong></span>
+                <span>WebRTC P2P Engine</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 2. APLIKASI UTAMA (WORKSPACE) ==================== -->
+    <div id="mainApp" class="hidden min-h-screen flex flex-col">
+
+        <!-- Bilah Atas Bergaya Desktop / SaaS -->
+        <header class="sticky top-0 z-30 h-14 border-b border-slate-800/80 bg-slate-900/90 backdrop-blur-md px-3 sm:px-5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <!-- Tombol Hamburger Mobile -->
+                <button onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="w-8 h-8 rounded-xl accent-gradient flex items-center justify-center text-white shadow">
+                        <i data-lucide="monitor-smartphone" class="w-4 h-4"></i>
+                    </div>
+                    <span class="font-bold text-sm sm:text-base tracking-tight hidden sm:inline">LinkDesk</span>
+                </div>
+
+                <!-- Tab Sesi Multi-Tab -->
+                <div id="sessionTabsBar" class="flex items-center gap-1.5 overflow-x-auto pl-2 border-l border-slate-800 ml-1">
+                    <button onclick="switchMainView('dashboard')" id="tab-dashboard"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600/20 text-blue-400 border border-blue-500/30 flex items-center gap-1.5 shrink-0 transition">
+                        <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+                        <span>Beranda & Radar</span>
+                    </button>
+                    <!-- Tab Sesi Remote Dinamis akan ditambahkan di sini -->
+                </div>
+            </div>
+
+            <!-- Kanan Header: Status P2P, Instal PWA, Tema -->
+            <div class="flex items-center gap-2 shrink-0">
+                <div id="p2pStatusPill" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[11px] font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="p2pStatusText">P2P Siap</span>
+                </div>
+
+                <button id="installPwaBtn" onclick="promptInstallPwaApp()"
+                    class="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Instal App</span>
+                </button>
+
+                <button onclick="toggleDarkMode()" title="Ubah Tema Gelap/Terang"
+                    class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 transition cursor-pointer">
+                    <i id="themeIcon" data-lucide="sun" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Kontainer Sidebar + Konten Utama -->
+        <div class="flex-1 flex relative">
+
+            <!-- Backdrop Mobile Sidebar -->
+            <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-black/60 z-30 hidden lg:hidden"></div>
+
+            <!-- ==================== SIDEBAR NAVIGASI PREMIUM ==================== -->
+            <aside id="appSidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 bg-slate-900/95 border-r border-slate-800/80 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+                <div class="p-4 space-y-4 overflow-y-auto">
+                    <!-- Kartu Profil Operator Aktif -->
+                    <div class="p-3.5 rounded-2xl bg-gradient-to-br from-slate-800/90 to-slate-900 border border-slate-700/60">
+                        <div class="flex items-center gap-3">
+                            <div id="sidebarAvatar" class="w-10 h-10 rounded-xl accent-gradient flex items-center justify-center font-bold text-sm text-white shrink-0 shadow">
+                                DB
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5">
+                                    <p id="sidebarOperatorName" class="text-sm font-semibold text-white truncate">Dek Bayik</p>
+                                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">PRO</span>
+                                </div>
+                                <p id="sidebarOperatorEmail" class="text-[11px] text-slate-400 truncate">dbayi6876@gmail.com</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-2.5 border-t border-slate-700/60 flex items-center justify-between text-[11px]">
+                            <span class="text-slate-400">ID Perangkat Ini:</span>
+                            <button onclick="copyMyDeviceId()" class="font-mono font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer">
+                                <span id="sidebarMyId">--- --- ---</span>
+                                <i data-lucide="copy" class="w-3 h-3"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Pencarian Cepat Menu -->
+                    <div class="relative">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input id="sidebarSearchInput" type="text" oninput="filterSidebarMenu(this.value)" placeholder="Cari menu atau perangkat..."
+                            class="w-full pl-8 pr-10 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded">⌘K</span>
+                    </div>
+
+                    <!-- Kategori 1: Kendali & Perangkat -->
+                    <div>
+                        <p class="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Kendali & Perangkat</p>
+                        <nav class="space-y-1" id="sidebarNavList">
+                            <button onclick="navigateSubPage('home')" data-nav="home"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium bg-blue-600/15 text-blue-400 border border-blue-500/25 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="radar" class="w-4 h-4"></i>
+                                    <span>Live Dashboard & Radar</span>
+                                </span>
+                                <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+                            </button>
+
+                            <button onclick="openOrFocusActiveSessions()" data-nav="active"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="cast" class="w-4 h-4 text-emerald-400"></i>
+                                    <span>Sesi Aktif</span>
+                                </span>
+                                <span id="sidebarActiveBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400">0</span>
+                            </button>
+
+                            <button onclick="navigateSubPage('addressbook')" data-nav="addressbook"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="book-user" class="w-4 h-4 text-indigo-400"></i>
+                                    <span>Buku Alamat</span>
+                                </span>
+                                <span id="sidebarDeviceCount" class="text-[11px] text-slate-500">4</span>
+                            </button>
+                        </nav>
+                    </div>
+
+                    <!-- Kategori 2: Monitoring & Sistem -->
+                    <div>
+                        <p class="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Monitoring & Sistem</p>
+                        <nav class="space-y-1">
+                            <button onclick="navigateSubPage('network')" data-nav="network"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i>
+                                    <span>Jaringan & Diagnostik</span>
+                                </span>
+                                <span class="text-[10px] font-mono text-emerald-400">14ms</span>
+                            </button>
+
+                            <button onclick="navigateSubPage('recordings')" data-nav="recordings"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="video" class="w-4 h-4 text-purple-400"></i>
+                                    <span>Rekaman & Audit Log</span>
+                                </span>
+                            </button>
+
+                            <button onclick="navigateSubPage('downloads')" data-nav="downloads"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="package-plus" class="w-4 h-4 text-amber-400"></i>
+                                    <span>Unduh Agen & Rilis</span>
+                                </span>
+                            </button>
+
+                            <button onclick="navigateSubPage('settings')" data-nav="settings"
+                                class="nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer">
+                                <span class="flex items-center gap-2.5">
+                                    <i data-lucide="settings" class="w-4 h-4 text-slate-400"></i>
+                                    <span>Akun & Keamanan</span>
+                                </span>
+                            </button>
+                        </nav>
+                    </div>
+                </div>
+
+                <!-- Footer Sidebar: Status Layanan & Logout -->
+                <div class="p-4 border-t border-slate-800/80 space-y-2.5">
+                    <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-between text-[11px]">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <span class="text-slate-300 font-medium">Relay STUN/TURN</span>
+                        </div>
+                        <span class="font-mono text-emerald-400">Online</span>
+                    </div>
+
+                    <button onclick="handleOperatorLogout()"
+                        class="w-full py-2 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-xs font-medium flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                        <span>Keluar Sesi Operator</span>
+                    </button>
+                </div>
+            </aside>
+
+            <!-- ==================== AREA KONTEN DINAMIS ==================== -->
+            <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+
+                <!-- VIEW A: DASHBOARD & SUB-HALAMAN -->
+                <div id="dashboardContainer" class="max-w-7xl mx-auto space-y-6">
+
+                    <!-- SUB-PAGE 1: BERANDA & LIVE RADAR LINGKARAN -->
+                    <section id="subpage-home" class="space-y-6">
+                        <!-- Baris 1: Kartu ID Perangkat Ini + Kartu Koneksi Jarak Jauh -->
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+                            <!-- Kartu ID Perangkat Anda (Unik per HP/Laptop) -->
+                            <div class="lg:col-span-5 rounded-3xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6 flex flex-col justify-between shadow-xl">
+                                <div>
+                                    <div class="flex items-center justify-between mb-3">
+                                        <span class="text-xs font-semibold uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
+                                            <i data-lucide="fingerprint" class="w-4 h-4"></i> ID Perangkat Ini
+                                        </span>
+                                        <span id="devicePlatformBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
+                                            Browser Host
+                                        </span>
+                                    </div>
+
+                                    <div class="my-3 p-4 rounded-2xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2">
+                                        <span id="myDeviceIdDisplay" class="font-mono text-2xl sm:text-3xl font-extrabold tracking-wider text-white">
+                                            --- --- ---
+                                        </span>
+                                        <div class="flex items-center gap-1.5">
+                                            <button onclick="copyMyDeviceId()" title="Salin ID"
+                                                class="p-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 transition cursor-pointer">
+                                                <i data-lucide="copy" class="w-4 h-4"></i>
+                                            </button>
+                                            <button onclick="regenerateDeviceId()" title="Acak ID Baru"
+                                                class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer">
+                                                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <p class="text-xs text-slate-400 leading-relaxed">
+                                        Setiap HP & Laptop otomatis memiliki <strong>kode berbeda</strong>. Bagikan ID ini ke perangkat pengendali atau mulai berbagi layar langsung.
+                                    </p>
+                                </div>
+
+                                <div class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                                    <div class="text-xs">
+                                        <span class="text-slate-400">Sandi Sesi:</span>
+                                        <strong id="sessionDynamicPass" class="font-mono text-emerald-400 ml-1">LD-8942</strong>
+                                    </div>
+                                    <button onclick="startLiveBrowserCapture()"
+                                        class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 transition cursor-pointer">
+                                        <i data-lucide="screen-share" class="w-4 h-4"></i>
+                                        <span>Bagikan Layar Host</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Kartu Kendalikan Perangkat Jarak Jauh -->
+                            <div class="lg:col-span-7 rounded-3xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6 flex flex-col justify-between shadow-xl">
+                                <div>
+                                    <div class="flex items-center justify-between mb-3">
+                                        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+                                            <i data-lucide="cast" class="w-4 h-4"></i> Kendalikan Perangkat Tujuan
+                                        </span>
+                                        <span class="text-[11px] text-slate-400">WebRTC Low-Latency</span>
+                                    </div>
+
+                                    <h2 class="text-lg sm:text-xl font-bold text-white mb-1">Hubungkan ke PC, Laptop, atau HP</h2>
+                                    <p class="text-xs text-slate-400 mb-4">Masukkan 9-digit ID perangkat tujuan untuk memulai sesi remote real-time dan memunculkannya di Peta Radar.</p>
+
+                                    <div class="flex flex-col sm:flex-row gap-2.5">
+                                        <div class="relative flex-1">
+                                            <i data-lucide="hash" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                            <input id="remoteTargetIdInput" type="text" maxlength="11" oninput="formatTargetIdInput(this)"
+                                                placeholder="Contoh: 849 201 442"
+                                                class="w-full pl-10 pr-4 py-3 rounded-2xl bg-slate-950 border border-slate-800 font-mono text-base text-white placeholder-slate-600 focus:outline-none focus:border-blue-500">
+                                        </div>
+                                        <button onclick="connectToTargetId()"
+                                            class="px-6 py-3 rounded-2xl accent-gradient accent-shadow text-white font-semibold text-sm hover:opacity-95 transition flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+                                            <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
+                                            <span>Hubungkan</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Preset Uji Cepat -->
+                                <div class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                                    <span class="text-[11px] text-slate-400">Koneksi Cepat Demo:</span>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button onclick="quickConnectPreset('849 201 442', 'Workstation Kantor Pusat', 'Windows 11 Pro')"
+                                            class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-xs text-slate-200 border border-slate-700/70 flex items-center gap-1.5 transition cursor-pointer">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                                            <span>PC Kantor (849 201 442)</span>
+                                        </button>
+                                        <button onclick="quickConnectPreset('391 842 110', 'Samsung Galaxy S24 Ultra', 'Android 15')"
+                                            class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-xs text-slate-200 border border-slate-700/70 flex items-center gap-1.5 transition cursor-pointer">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                                            <span>HP Android (391 842 110)</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Baris 2: MODE LIVE DASHBOARD PETA RADAR LINGKARAN -->
+                        <div class="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6 shadow-xl">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                            Live Topology Radar
+                                        </span>
+                                        <span id="radarActiveCountText" class="text-xs text-slate-400">0 perangkat terhubung di orbit</span>
+                                    </div>
+                                    <h3 class="text-base sm:text-lg font-bold text-white mt-1">Peta Radar Lingkaran Koneksi Real-Time</h3>
+                                </div>
+
+                                <div class="flex items-center gap-2">
+                                    <button onclick="quickConnectPreset('512 904 778', 'MacBook Pro M3 Studio', 'macOS Sequoia')"
+                                        class="px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer">
+                                        <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                                        <span>Simulasi Node Masuk</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Visualisasi Lingkaran Radar -->
+                            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                                <div class="lg:col-span-7 flex items-center justify-center py-4">
+                                    <div id="radarCircleContainer" class="relative w-72 h-72 sm:w-96 sm:h-96 rounded-full border border-slate-700/80 bg-slate-950/90 flex items-center justify-center overflow-hidden shadow-inner">
+                                        <!-- Garis Orbit Konsentris -->
+                                        <div class="absolute w-3/4 h-3/4 rounded-full border border-dashed border-slate-800"></div>
+                                        <div class="absolute w-1/2 h-1/2 rounded-full border border-slate-800/90"></div>
+                                        <div class="absolute w-1/4 h-1/4 rounded-full border border-blue-500/20"></div>
+                                        <!-- Sumbu Silang -->
+                                        <div class="absolute inset-x-0 h-px bg-slate-800/60"></div>
+                                        <div class="absolute inset-y-0 w-px bg-slate-800/60"></div>
+                                        <!-- Sapuan Radar Berputar -->
+                                        <div class="absolute inset-0 rounded-full radar-sweep pointer-events-none"></div>
+
+                                        <!-- SVG Garis Koneksi dari Pusat ke Node -->
+                                        <svg id="radarLinesSvg" class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 400 400"></svg>
+
+                                        <!-- Pusat Radar (Host Operator) -->
+                                        <div class="relative z-10 flex flex-col items-center">
+                                            <div class="absolute w-16 h-16 rounded-full bg-blue-500/20 pulse-ring"></div>
+                                            <div class="w-14 h-14 rounded-full accent-gradient border-2 border-white/30 flex items-center justify-center text-white shadow-lg">
+                                                <i data-lucide="radio" class="w-6 h-6"></i>
+                                            </div>
+                                            <span id="radarCenterLabel" class="mt-1.5 px-2.5 py-0.5 rounded-full bg-slate-900/95 border border-slate-700 text-[10px] font-bold text-white shadow">
+                                                Dek Bayik (Host)
+                                            </span>
+                                        </div>
+
+                                        <!-- Layer Node Orbit Dinamis -->
+                                        <div id="radarNodesLayer" class="absolute inset-0 z-20"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Daftar Node Aktif di Samping Radar -->
+                                <div class="lg:col-span-5 space-y-3">
+                                    <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
+                                        <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Perangkat Terdeteksi di Lingkaran</h4>
+                                        <div id="radarNodeList" class="space-y-2.5">
+                                            <div class="text-xs text-slate-500 py-6 text-center border border-dashed border-slate-800 rounded-xl">
+                                                Belum ada sesi aktif di orbit radar.<br>Klik <strong>Hubungkan</strong> atau <strong>Simulasi Node Masuk</strong>.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Baris 3: Daftar Perangkat Terkelola (Sesi Terakhir) -->
+                        <div class="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6 shadow-xl">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h3 class="text-base font-bold text-white">Perangkat Terkelola & Sesi Terakhir</h3>
+                                    <p class="text-xs text-slate-400">Klik perangkat untuk langsung terhubung ke layar remote</p>
+                                </div>
+                                <button onclick="openAddDeviceModal()"
+                                    class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition cursor-pointer">
+                                    <i data-lucide="plus" class="w-4 h-4"></i>
+                                    <span>Tambah Perangkat</span>
+                                </button>
+                            </div>
+
+                            <div id="recentDevicesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <!-- Diisi via JavaScript -->
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- SUB-PAGE 2: BUKU ALAMAT -->
+                    <section id="subpage-addressbook" class="hidden space-y-5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h2 class="text-xl font-bold text-white">Buku Alamat Perangkat</h2>
+                                <p class="text-xs text-slate-400">Kelola daftar server, workstation, dan perangkat mobile dengan akses cepat</p>
+                            </div>
+                            <button onclick="openAddDeviceModal()" class="px-4 py-2.5 rounded-xl accent-gradient text-white text-xs font-semibold flex items-center gap-2 self-start cursor-pointer">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>Tambah Perangkat Baru</span>
+                            </button>
+                        </div>
+
+                        <div id="addressBookGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                    </section>
+
+                    <!-- SUB-PAGE 3: JARINGAN & DIAGNOSTIK -->
+                    <section id="subpage-network" class="hidden space-y-5">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Jaringan & Diagnostik WebRTC</h2>
+                            <p class="text-xs text-slate-400">Pemantauan latensi real-time, status server STUN/TURN, dan bandwidth P2P</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800">
+                                <p class="text-xs text-slate-400">Latensi Rata-Rata (RTT)</p>
+                                <p id="diagLatencyVal" class="text-2xl font-bold font-mono text-emerald-400 mt-1">14 ms</p>
+                                <p class="text-[11px] text-slate-500 mt-1">Rute Direct P2P (UDP)</p>
+                            </div>
+                            <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800">
+                                <p class="text-xs text-slate-400">Server Signaling</p>
+                                <p class="text-2xl font-bold text-blue-400 mt-1">Terhubung</p>
+                                <p class="text-[11px] text-slate-500 mt-1">WSS TLS 1.3 • Jakarta Edge</p>
+                            </div>
+                            <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800">
+                                <p class="text-xs text-slate-400">Codec Video Aktif</p>
+                                <p class="text-2xl font-bold font-mono text-purple-400 mt-1">H.264 / VP9</p>
+                                <p class="text-[11px] text-slate-500 mt-1">Hardware Acceleration GPU</p>
+                            </div>
+                        </div>
+
+                        <div class="p-5 rounded-3xl bg-slate-900 border border-slate-800">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-sm font-semibold text-white">Grafik Stabilitas Ping (ms)</h3>
+                                <span class="text-xs text-emerald-400 font-mono">0% Packet Loss</span>
+                            </div>
+                            <div id="latencyBarsContainer" class="h-32 flex items-end gap-1.5 pt-4"></div>
+                        </div>
+                    </section>
+
+                    <!-- SUB-PAGE 4: REKAMAN & AUDIT LOG -->
+                    <section id="subpage-recordings" class="hidden space-y-5">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Rekaman Sesi & Log Keamanan</h2>
+                            <p class="text-xs text-slate-400">Riwayat koneksi masuk/keluar dan aktivitas operator</p>
+                        </div>
+
+                        <div class="rounded-2xl border border-slate-800 bg-slate-900 overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-950 text-slate-400 border-b border-slate-800">
+                                        <tr>
+                                            <th class="px-4 py-3">Waktu</th>
+                                            <th class="px-4 py-3">Perangkat</th>
+                                            <th class="px-4 py-3">Operator</th>
+                                            <th class="px-4 py-3">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="auditLogsTableBody" class="divide-y divide-slate-800/80"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- SUB-PAGE 5: UNDUH AGEN & RILIS -->
+                    <section id="subpage-downloads" class="hidden space-y-5">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Unduh Agen Desktop & Aplikasi Mobile</h2>
+                            <p class="text-xs text-slate-400">Instal agen native untuk kontrol penuh mouse & keyboard jarak jauh</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+                                <div class="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                                    <i data-lucide="monitor" class="w-5 h-5"></i>
+                                </div>
+                                <h3 class="font-bold text-white">Windows Agent (x64)</h3>
+                                <p class="text-xs text-slate-400">Mendukung kontrol penuh kursor, keyboard, transfer file, dan akses unattended.</p>
+                                <button onclick="showToast('Mengunduh LinkDesk-Setup-v4.2.exe...')" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer">
+                                    Unduh .EXE (18.4 MB)
+                                </button>
+                            </div>
+
+                            <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                                    <i data-lucide="smartphone" class="w-5 h-5"></i>
+                                </div>
+                                <h3 class="font-bold text-white">Android / iOS PWA</h3>
+                                <p class="text-xs text-slate-400">Pasang langsung dari browser tanpa Play Store dengan pembaruan otomatis.</p>
+                                <button onclick="promptInstallPwaApp()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
+                                    Instal Aplikasi Sekarang
+                                </button>
+                            </div>
+
+                            <div class="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+                                <div class="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                                    <i data-lucide="laptop" class="w-5 h-5"></i>
+                                </div>
+                                <h3 class="font-bold text-white">macOS Universal</h3>
+                                <p class="text-xs text-slate-400">Kompatibel dengan Apple Silicon (M1/M2/M3) dan prosesor Intel.</p>
+                                <button onclick="showToast('Mengunduh LinkDesk-macOS-Universal.dmg...')" class="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer">
+                                    Unduh .DMG (22.1 MB)
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- SUB-PAGE 6: PENGATURAN AKUN & KEAMANAN -->
+                    <section id="subpage-settings" class="hidden space-y-5">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Pengaturan Akun Operator & Keamanan</h2>
+                            <p class="text-xs text-slate-400">Ubah nama tampilan, perbarui kata sandi login, dan sesuaikan tampilan</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                            <!-- Form Ganti Nama & Password -->
+                            <form onsubmit="saveAccountSettings(event)" class="p-5 sm:p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
+                                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="user-cog" class="w-4 h-4 text-blue-400"></i>
+                                    <span>Profil & Kata Sandi Operator</span>
+                                </h3>
+
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">Email Akun (Terkunci)</label>
+                                    <input id="settingsEmailInput" type="email" readonly
+                                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400 font-mono">
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">Nama Tampilan Operator</label>
+                                    <input id="settingsNameInput" type="text" required
+                                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-blue-500">
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs text-slate-300 mb-1">Kata Sandi Baru (Kosongkan jika tidak diubah)</label>
+                                    <input id="settingsNewPassInput" type="password" placeholder="Masukkan kata sandi baru..."
+                                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-blue-500">
+                                </div>
+
+                                <button type="submit" class="px-5 py-2.5 rounded-xl accent-gradient text-white text-xs font-semibold cursor-pointer">
+                                    Simpan Perubahan Akun
+                                </button>
+                            </form>
+
+                            <!-- Warna Aksen & Keamanan -->
+                            <div class="p-5 sm:p-6 rounded-3xl bg-slate-900 border border-slate-800 space-y-4">
+                                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="palette" class="w-4 h-4 text-indigo-400"></i>
+                                    <span>Tema & Warna Aksen Antarmuka</span>
+                                </h3>
+                                <p class="text-xs text-slate-400">Pilih palet warna utama ruang kerja Anda:</p>
+
+                                <div class="flex flex-wrap gap-3">
+                                    <button type="button" onclick="setAccentTheme('#3b82f6', '#6366f1')" class="px-3.5 py-2 rounded-xl bg-blue-600/20 border border-blue-500/40 text-xs text-blue-300 font-medium cursor-pointer">
+                                        Cobalt Blue
+                                    </button>
+                                    <button type="button" onclick="setAccentTheme('#10b981', '#059669')" class="px-3.5 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-xs text-emerald-300 font-medium cursor-pointer">
+                                        Emerald NOC
+                                    </button>
+                                    <button type="button" onclick="setAccentTheme('#8b5cf6', '#ec4899')" class="px-3.5 py-2 rounded-xl bg-purple-600/20 border border-purple-500/40 text-xs text-purple-300 font-medium cursor-pointer">
+                                        Cyber Violet
+                                    </button>
+                                </div>
+
+                                <div class="pt-4 border-t border-slate-800 space-y-2.5 text-xs">
+                                    <label class="flex items-center justify-between text-slate-300">
+                                        <span>Enkripsi End-to-End (DTLS-SRTP)</span>
+                                        <input type="checkbox" checked disabled class="rounded text-blue-600">
+                                    </label>
+                                    <label class="flex items-center justify-between text-slate-300">
+                                        <span>Otomatis Tampilkan Node di Peta Radar</span>
+                                        <input type="checkbox" checked class="rounded text-blue-600">
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- ==================== VIEW B: RUANG LAYAR SESI REMOTE AKTIF ==================== -->
+                <div id="remoteSessionContainer" class="hidden max-w-7xl mx-auto space-y-4">
+                    <!-- Toolbar Kendali Sesi -->
+                    <div class="rounded-2xl border border-slate-800 bg-slate-900/95 p-3 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <div>
+                                <h3 id="activeSessionTitle" class="text-sm font-bold text-white">Workstation Kantor</h3>
+                                <p id="activeSessionMeta" class="text-[11px] font-mono text-slate-400">ID: 849 201 442 • 60 FPS • 14ms</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button onclick="toggleSessionDrawer('chat')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 flex items-center gap-1.5 cursor-pointer">
+                                <i data-lucide="message-square" class="w-3.5 h-3.5 text-blue-400"></i>
+                                <span>Chat</span>
+                            </button>
+                            <button onclick="toggleSessionDrawer('files')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 flex items-center gap-1.5 cursor-pointer">
+                                <i data-lucide="folder-sync" class="w-3.5 h-3.5 text-amber-400"></i>
+                                <span>Transfer File</span>
+                            </button>
+                            <button onclick="toggleSessionDrawer('architecture')" class="px-3 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-xs text-indigo-300 flex items-center gap-1.5 cursor-pointer">
+                                <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                                <span>Cara Kerja</span>
+                            </button>
+                            <button onclick="disconnectCurrentSession()" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                                <i data-lucide="phone-off" class="w-3.5 h-3.5"></i>
+                                <span>Putuskan</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Area Utama: Layar Remote + Drawer Samping -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <!-- Kanvas / Video Layar Remote -->
+                        <div id="remoteScreenViewport" class="lg:col-span-8 rounded-3xl border border-slate-800 bg-slate-950 aspect-video relative overflow-hidden flex items-center justify-center shadow-2xl">
+                            <video id="liveRemoteVideo" autoplay playsinline class="hidden w-full h-full object-contain"></video>
+
+                            <!-- Simulasi Desktop Interaktif jika bukan WebRTC Stream -->
+                            <div id="simulatedDesktopScreen" class="w-full h-full p-6 bg-gradient-to-br from-slate-900 via-slate-950 to-blue-950/40 flex flex-col justify-between select-none" onclick="handleSimulatedScreenClick(event)">
+                                <div class="flex items-center justify-between text-xs text-slate-400">
+                                    <span class="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 font-mono">REMOTE DESKTOP STREAM • 1920x1080</span>
+                                    <span class="font-mono text-emerald-400">Enkripsi Aktif</span>
+                                </div>
+
+                                <div class="my-auto mx-auto max-w-md w-full rounded-2xl border border-slate-700/70 bg-slate-900/90 p-5 shadow-2xl">
+                                    <div class="flex items-center gap-2 pb-3 mb-3 border-b border-slate-800">
+                                        <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                                        <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+                                        <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                                        <span class="text-[11px] font-mono text-slate-400 ml-2">System Monitor — Remote Host</span>
+                                    </div>
+                                    <p class="text-xs text-slate-300 mb-3">Klik di mana saja pada area layar ini untuk menguji pengiriman koordinat kursor real-time ke perangkat tujuan.</p>
+                                    <div class="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                                        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                            <span class="text-slate-500 block">Koordinat Klik</span>
+                                            <strong id="remoteClickCoords" class="text-blue-400">X: 540, Y: 320</strong>
+                                        </div>
+                                        <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                            <span class="text-slate-500 block">Status Input</span>
+                                            <strong class="text-emerald-400">Tersinkronisasi</strong>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Taskbar Simulasi -->
+                                <div class="h-9 rounded-xl bg-slate-900/90 border border-slate-800 px-3 flex items-center justify-between text-[11px] text-slate-400">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded bg-blue-600 text-white font-bold">Start</span>
+                                        <span>Explorer</span>
+                                        <span>Terminal</span>
+                                    </div>
+                                    <span class="font-mono">15:04 WIB</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Drawer Kanan Sesi (Chat / File / Cara Kerja Real-Time) -->
+                        <div class="lg:col-span-4 rounded-3xl border border-slate-800 bg-slate-900 p-4 flex flex-col justify-between min-h-[360px]">
+                            <!-- Tab Switcher Drawer -->
+                            <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 mb-3">
+                                <button onclick="switchDrawerTab('architecture')" id="dtab-architecture" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 text-white cursor-pointer">
+                                    Cara Kerja
+                                </button>
+                                <button onclick="switchDrawerTab('chat')" id="dtab-chat" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer">
+                                    Obrolan
+                                </button>
+                                <button onclick="switchDrawerTab('files')" id="dtab-files" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer">
+                                    File
+                                </button>
+                            </div>
+
+                            <!-- Konten Drawer 1: Cara Kerja Laptop, HP & PC Real-Time -->
+                            <div id="dpanel-architecture" class="flex-1 space-y-3 overflow-y-auto text-xs">
+                                <div class="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/25">
+                                    <h4 class="font-bold text-blue-300 mb-1 flex items-center gap-1.5">
+                                        <i data-lucide="zap" class="w-3.5 h-3.5"></i> Alur Koneksi Real-Time P2P
+                                    </h4>
+                                    <p class="text-[11px] text-slate-300 leading-relaxed">
+                                        Laptop, HP, dan PC saling terhubung langsung tanpa menyimpan video di server melalui 4 tahap cepat:
+                                    </p>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                        <span class="text-[10px] font-bold text-emerald-400">1. ID Unik & Signaling</span>
+                                        <p class="text-[11px] text-slate-400 mt-0.5">Setiap perangkat membuat ID 9-digit unik dan mendaftarkannya ke server WebSocket untuk bertukar alamat jaringan (ICE Candidate).</p>
+                                    </div>
+                                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                        <span class="text-[10px] font-bold text-blue-400">2. Streaming Layar GPU (WebRTC)</span>
+                                        <p class="text-[11px] text-slate-400 mt-0.5">Layar Laptop/PC dikompresi hardware menjadi stream H.264/VP9 dan dikirim langsung ke HP/PC pengendali dengan latensi &lt;30ms.</p>
+                                    </div>
+                                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                                        <span class="text-[10px] font-bold text-purple-400">3. Kendali Sentuh & Mouse (DataChannel)</span>
+                                        <p class="text-[11px] text-slate-400 mt-0.5">Ketukan jari di HP atau klik mouse diterjemahkan menjadi koordinat (X,Y) dan dieksekusi oleh agen OS tujuan.</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Konten Drawer 2: Obrolan -->
+                            <div id="dpanel-chat" class="hidden flex-1 flex flex-col justify-between">
+                                <div id="sessionChatMessages" class="space-y-2 overflow-y-auto max-h-60 pr-1 text-xs">
+                                    <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300">
+                                        <span class="text-[10px] text-blue-400 font-semibold block">Sistem LinkDesk</span>
+                                        Saluran obrolan terenkripsi siap digunakan.
+                                    </div>
+                                </div>
+                                <form onsubmit="sendSessionChat(event)" class="mt-3 flex gap-1.5">
+                                    <input id="sessionChatInput" type="text" placeholder="Ketik pesan ke perangkat..."
+                                        class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-blue-500">
+                                    <button type="submit" class="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold cursor-pointer">
+                                        Kirim
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Konten Drawer 3: Transfer File -->
+                            <div id="dpanel-files" class="hidden flex-1 space-y-3 text-xs">
+                                <div class="p-4 rounded-2xl border border-dashed border-slate-700 bg-slate-950/60 text-center">
+                                    <i data-lucide="upload-cloud" class="w-6 h-6 text-blue-400 mx-auto mb-1.5"></i>
+                                    <p class="text-slate-300 font-medium">Kirim File Antar Perangkat</p>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">Transfer langsung P2P tanpa batas ukuran</p>
+                                    <label class="mt-3 inline-block px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer">
+                                        Pilih File
+                                        <input type="file" class="hidden" onchange="handleSimulatedFileTransfer(this)">
+                                    </label>
+                                </div>
+                                <div id="transferredFilesList" class="space-y-1.5"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL TAMBAH PERANGKAT ==================== -->
+    <div id="addDeviceModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div class="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-white">Tambah Perangkat Baru</h3>
+                <button onclick="closeAddDeviceModal()" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="submitNewDevice(event)" class="space-y-3.5 text-xs">
+                <div>
+                    <label class="block text-slate-300 mb-1">Nama Perangkat / Alias</label>
+                    <input id="newDevName" type="text" required placeholder="Misal: Laptop Kasir Cabang 2"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">ID LinkDesk (9 Digit)</label>
+                    <input id="newDevId" type="text" required placeholder="721 440 918"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-white">
+                </div>
+                <div>
+                    <label class="block text-slate-300 mb-1">Sistem Operasi</label>
+                    <select id="newDevOs" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white">
+                        <option value="Windows 11 Pro">Windows 11 Pro</option>
+                        <option value="Android 15 Mobile">Android 15 Mobile</option>
+                        <option value="macOS Sequoia">macOS Sequoia</option>
+                        <option value="Ubuntu Server 24.04">Ubuntu Server 24.04</option>
+                    </select>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeAddDeviceModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 cursor-pointer">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl accent-gradient text-white font-semibold cursor-pointer">Simpan Perangkat</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== NOTIFIKASI TOAST ==================== -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== LOGIKA JAVASCRIPT LENGKAP ==================== -->
+    <script>
+        // 1. Kredensial & Profil Operator (Tersimpan di localStorage)
+        const DEFAULT_OPERATOR = {
+            email: 'dbayi6876@gmail.com',
+            password: 'Dek B@yik20',
+            name: 'Dek Bayik'
+        };
+
+        let operatorProfile = JSON.parse(localStorage.getItem('linkdesk_operator')) || { ...DEFAULT_OPERATOR };
+        let myDeviceId = localStorage.getItem('linkdesk_device_id') || generateNineDigitId();
+        localStorage.setItem('linkdesk_device_id', myDeviceId);
+
+        let peerInstance = null;
+        let activeSessions = []; // Menyimpan sesi aktif yang muncul di Tab & Peta Radar
+        let currentSessionId = null;
+        let deferredPwaPrompt = null;
+
+        // Data Perangkat Terkelola
+        let managedDevices = [
+            { id: '849 201 442', name: 'Workstation Kantor Pusat', os: 'Windows 11 Pro', status: 'online', ping: '12ms' },
+            { id: '391 842 110', name: 'Samsung Galaxy S24 Ultra', os: 'Android 15', status: 'online', ping: '24ms' },
+            { id: '512 904 778', name: 'MacBook Pro M3 Studio', os: 'macOS Sequoia', status: 'online', ping: '18ms' },
+            { id: '604 119 832', name: 'Server Database Jakarta', os: 'Ubuntu 24.04 LTS', status: 'offline', ping: '--' }
+        ];
+
+        let auditLogs = [
+            { time: 'Hari ini, 14:40', device: 'Workstation Kantor Pusat', operator: operatorProfile.name, status: 'Terverifikasi TLS 1.3' },
+            { time: 'Hari ini, 11:15', device: 'Samsung Galaxy S24 Ultra', operator: operatorProfile.name, status: 'Sesi Selesai (18m)' }
+        ];
+
+        let latencyHistory = [16, 14, 15, 13, 18, 14, 12, 14, 15, 13, 14, 12];
+
+        // 2. Generator ID 9-Digit Unik per Perangkat
+        function generateNineDigitId() {
+            const p1 = Math.floor(100 + Math.random() * 900);
+            const p2 = Math.floor(100 + Math.random() * 900);
+            const p3 = Math.floor(100 + Math.random() * 900);
+            return `${p1} ${p2} ${p3}`;
+        }
+
+        function regenerateDeviceId() {
+            myDeviceId = generateNineDigitId();
+            localStorage.setItem('linkdesk_device_id', myDeviceId);
+            updateDeviceIdDisplays();
+            initPeerJsNode();
+            showToast('ID Perangkat baru berhasil dibuat: ' + myDeviceId);
+        }
+
+        function updateDeviceIdDisplays() {
+            const el1 = document.getElementById('myDeviceIdDisplay');
+            const el2 = document.getElementById('sidebarMyId');
+            const el3 = document.getElementById('loginDeviceIdPreview');
+            if (el1) el1.textContent = myDeviceId;
+            if (el2) el2.textContent = myDeviceId;
+            if (el3) el3.textContent = myDeviceId;
+
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            const badge = document.getElementById('devicePlatformBadge');
+            if (badge) badge.textContent = isMobile ? 'Mobile Client' : 'Desktop / Laptop';
+        }
+
+        // 3. Autentikasi Login & Manajemen Akun
+        function fillOwnerCredentials() {
+            document.getElementById('loginEmail').value = operatorProfile.email;
+            document.getElementById('loginPassword').value = operatorProfile.password;
+            showToast('Kredensial akun pemilik telah diisi.');
+        }
+
+        function toggleLoginPassword() {
+            const input = document.getElementById('loginPassword');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        function handleOperatorLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value.trim();
+            const pass = document.getElementById('loginPassword').value;
+            const errBox = document.getElementById('loginErrorMsg');
+
+            if (email.toLowerCase() === operatorProfile.email.toLowerCase() && pass === operatorProfile.password) {
+                errBox.classList.add('hidden');
+                if (document.getElementById('rememberMe').checked) {
+                    localStorage.setItem('linkdesk_logged_in', 'true');
+                }
+                enterWorkspace();
+            } else {
+                errBox.classList.remove('hidden');
+            }
+        }
+
+        function handleOperatorLogout() {
+            localStorage.removeItem('linkdesk_logged_in');
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('loginGate').classList.remove('hidden');
+            showToast('Anda telah keluar dari sesi operator.');
+        }
+
+        function enterWorkspace() {
+            document.getElementById('loginGate').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+            syncOperatorUI();
+            renderDevices();
+            renderAuditLogs();
+            renderLatencyBars();
+            renderRadarTopology();
+            initPeerJsNode();
+        }
+
+        function syncOperatorUI() {
+            const initials = operatorProfile.name.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase() || 'OP';
+            document.getElementById('sidebarOperatorName').textContent = operatorProfile.name;
+            document.getElementById('sidebarOperatorEmail').textContent = operatorProfile.email;
+            document.getElementById('sidebarAvatar').textContent = initials;
+            document.getElementById('radarCenterLabel').textContent = `${operatorProfile.name} (Host)`;
+            document.getElementById('settingsEmailInput').value = operatorProfile.email;
+            document.getElementById('settingsNameInput').value = operatorProfile.name;
+        }
+
+        function saveAccountSettings(e) {
+            e.preventDefault();
+            const newName = document.getElementById('settingsNameInput').value.trim();
+            const newPass = document.getElementById('settingsNewPassInput').value;
+
+            if (newName) operatorProfile.name = newName;
+            if (newPass && newPass.length >= 4) {
+                operatorProfile.password = newPass;
+                document.getElementById('settingsNewPassInput').value = '';
+            }
+            localStorage.setItem('linkdesk_operator', JSON.stringify(operatorProfile));
+            syncOperatorUI();
+            showToast('Profil & pengaturan akun berhasil diperbarui.');
+        }
+
+        // 4. WebRTC PeerJS (Koneksi Nyata HP & Laptop dengan ID Berbeda)
+        function initPeerJsNode() {
+            const cleanId = 'linkdesk-' + myDeviceId.replace(/\s+/g, '');
+            const statusText = document.getElementById('p2pStatusText');
+
+            // Hindari error WebSocket pada sandbox iframe (blob/about/file)
+            const proto = window.location.protocol;
+            if (proto === 'blob:' || proto === 'about:' || proto === 'file:' || typeof Peer === 'undefined') {
+                if (statusText) statusText.textContent = 'P2P Lokal Siap';
+                return;
+            }
+
+            try {
+                if (peerInstance) peerInstance.destroy();
+                peerInstance = new Peer(cleanId, { debug: 0 });
+
+                peerInstance.on('open', () => {
+                    if (statusText) statusText.textContent = 'P2P Cloud Online';
+                });
+
+                // Menerima panggilan masuk dari perangkat lain (misal HP memanggil Laptop)
+                peerInstance.on('call', async (call) => {
+                    try {
+                        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+                        call.answer(stream);
+                        const callerId = call.peer.replace('linkdesk-', '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
+                        openRemoteSessionTab(callerId, 'Perangkat Masuk (' + callerId + ')', 'WebRTC Live', stream);
+                        showToast('Koneksi layar masuk diterima dari ' + callerId);
+                    } catch (err) {
+                        showToast('Permintaan berbagi layar ditolak atau dibatalkan.');
+                    }
+                });
+
+                peerInstance.on('error', () => {
+                    if (statusText) statusText.textContent = 'Mode Hybrid P2P';
+                });
+            } catch (err) {
+                if (statusText) statusText.textContent = 'Mode Hybrid P2P';
+            }
+        }
+
+        // 5. Koneksi & Multi-Tab Sesi Remote + Update Peta Radar Lingkaran
+        function formatTargetIdInput(input) {
+            let digits = input.value.replace(/\D/g, '').substring(0, 9);
+            input.value = digits.replace(/(\d{3})(?=\d)/g, '$1 ');
+        }
+
+        function connectToTargetId() {
+            const raw = document.getElementById('remoteTargetIdInput').value.trim();
+            if (raw.replace(/\s/g, '').length < 6) {
+                showToast('Masukkan minimal 6-9 digit ID perangkat tujuan.');
+                return;
+            }
+            const existing = managedDevices.find(d => d.id === raw);
+            const name = existing ? existing.name : `Remote Node (${raw})`;
+            const os = existing ? existing.os : 'WebRTC P2P Client';
+
+            // Coba panggil via PeerJS jika aktif di domain publik
+            if (peerInstance && peerInstance.open) {
+                const targetPeerId = 'linkdesk-' + raw.replace(/\s+/g, '');
+                const canvas = document.createElement('canvas');
+                const dummyStream = canvas.captureStream(5);
+                const call = peerInstance.call(targetPeerId, dummyStream);
+                if (call) {
+                    call.on('stream', (remoteStream) => {
+                        openRemoteSessionTab(raw, name, os, remoteStream);
+                    });
+                }
+            }
+
+            openRemoteSessionTab(raw, name, os, null);
+        }
+
+        function quickConnectPreset(id, name, os) {
+            document.getElementById('remoteTargetIdInput').value = id;
+            openRemoteSessionTab(id, name, os, null);
+        }
+
+        function openRemoteSessionTab(id, name, os, mediaStream = null) {
+            let session = activeSessions.find(s => s.id === id);
+            if (!session) {
+                session = {
+                    id,
+                    name,
+                    os,
+                    ping: Math.floor(11 + Math.random() * 16) + 'ms',
+                    stream: mediaStream
+                };
+                activeSessions.push(session);
+                auditLogs.unshift({
+                    time: 'Baru saja',
+                    device: name,
+                    operator: operatorProfile.name,
+                    status: 'Terhubung Aktif'
+                });
+                renderAuditLogs();
+            } else if (mediaStream) {
+                session.stream = mediaStream;
+            }
+
+            currentSessionId = id;
+            updateSessionTabsUI();
+            renderRadarTopology();
+            switchMainView('session', id);
+            showToast(`Terhubung ke ${name} (${id})`);
+        }
+
+        function updateSessionTabsUI() {
+            const bar = document.getElementById('sessionTabsBar');
+            const badge = document.getElementById('sidebarActiveBadge');
+            if (badge) badge.textContent = activeSessions.length;
+
+            // Hapus tab sesi lama selain tombol dashboard
+            Array.from(bar.querySelectorAll('.session-tab-btn')).forEach(el => el.remove());
+
+            activeSessions.forEach(sess => {
+                const isActive = currentSessionId === sess.id && !document.getElementById('remoteSessionContainer').classList.contains('hidden');
+                const btn = document.createElement('button');
+                btn.className = `session-tab-btn px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                    isActive ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'
+                }`;
+                btn.innerHTML = `
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span class="max-w-[110px] truncate">${sess.name}</span>
+                `;
+                btn.onclick = () => switchMainView('session', sess.id);
+                bar.appendChild(btn);
+            });
+        }
+
+        function switchMainView(view, sessionId = null) {
+            const dash = document.getElementById('dashboardContainer');
+            const rem = document.getElementById('remoteSessionContainer');
+
+            if (view === 'dashboard') {
+                dash.classList.remove('hidden');
+                rem.classList.add('hidden');
+                currentSessionId = null;
+            } else if (view === 'session' && sessionId) {
+                const sess = activeSessions.find(s => s.id === sessionId);
+                if (!sess) return;
+                currentSessionId = sessionId;
+                dash.classList.add('hidden');
+                rem.classList.remove('hidden');
+
+                document.getElementById('activeSessionTitle').textContent = sess.name;
+                document.getElementById('activeSessionMeta').textContent = `ID: ${sess.id} • ${sess.os} • ${sess.ping}`;
+
+                const videoEl = document.getElementById('liveRemoteVideo');
+                const simEl = document.getElementById('simulatedDesktopScreen');
+                if (sess.stream) {
+                    videoEl.srcObject = sess.stream;
+                    videoEl.classList.remove('hidden');
+                    simEl.classList.add('hidden');
+                } else {
+                    videoEl.classList.add('hidden');
+                    simEl.classList.remove('hidden');
+                }
+            }
+            updateSessionTabsUI();
+        }
+
+        function disconnectCurrentSession() {
+            if (!currentSessionId) return;
+            const sess = activeSessions.find(s => s.id === currentSessionId);
+            if (sess && sess.stream) {
+                sess.stream.getTracks().forEach(t => t.stop());
+            }
+            activeSessions = activeSessions.filter(s => s.id !== currentSessionId);
+            renderRadarTopology();
+            switchMainView('dashboard');
+            showToast('Sesi remote diputuskan.');
+        }
+
+        function openOrFocusActiveSessions() {
+            if (activeSessions.length > 0) {
+                switchMainView('session', activeSessions[0].id);
+            } else {
+                quickConnectPreset('849 201 442', 'Workstation Kantor Pusat', 'Windows 11 Pro');
+            }
+        }
+
+        // 6. Visualisasi Peta Radar Lingkaran Dinamis
+        function renderRadarTopology() {
+            const nodesLayer = document.getElementById('radarNodesLayer');
+            const linesSvg = document.getElementById('radarLinesSvg');
+            const listEl = document.getElementById('radarNodeList');
+            const countText = document.getElementById('radarActiveCountText');
+
+            if (!nodesLayer || !linesSvg || !listEl) return;
+
+            nodesLayer.innerHTML = '';
+            linesSvg.innerHTML = '';
+            countText.textContent = `${activeSessions.length} perangkat terhubung di orbit`;
+
+            if (activeSessions.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-xs text-slate-500 py-6 text-center border border-dashed border-slate-800 rounded-xl">
+                        Belum ada sesi aktif di orbit radar.<br>Klik <strong>Hubungkan</strong> atau <strong>Simulasi Node Masuk</strong>.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = '';
+            const radiusPercent = 35; // Jarak orbit dari pusat (%)
+
+            activeSessions.forEach((sess, idx) => {
+                const angle = (idx / activeSessions.length) * Math.PI * 2 - Math.PI / 4;
+                const xPct = 50 + radiusPercent * Math.cos(angle);
+                const yPct = 50 + radiusPercent * Math.sin(angle);
+
+                // Gambar garis koneksi SVG dari pusat (200, 200) ke titik node
+                const svgX = (xPct / 100) * 400;
+                const svgY = (yPct / 100) * 400;
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                line.setAttribute('x1', '200');
+                line.setAttribute('y1', '200');
+                line.setAttribute('x2', svgX.toString());
+                line.setAttribute('y2', svgY.toString());
+                line.setAttribute('stroke', '#38bdf8');
+                line.setAttribute('stroke-width', '2');
+                line.setAttribute('stroke-dasharray', '5,5');
+                linesSvg.appendChild(line);
+
+                // Buat pin node pada lingkaran peta
+                const nodeBtn = document.createElement('button');
+                nodeBtn.style.left = `${xPct}%`;
+                nodeBtn.style.top = `${yPct}%`;
+                nodeBtn.className = 'absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer';
+                nodeBtn.onclick = () => switchMainView('session', sess.id);
+                nodeBtn.innerHTML = `
+                    <div class="w-10 h-10 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 shadow-lg group-hover:scale-110 transition">
+                        <i data-lucide="monitor" class="w-4 h-4"></i>
+                    </div>
+                    <span class="mt-1 px-2 py-0.5 rounded-md bg-slate-900/95 border border-emerald-500/40 text-[10px] font-semibold text-white whitespace-nowrap shadow">
+                        ${sess.name}
+                    </span>
+                `;
+                nodesLayer.appendChild(nodeBtn);
+
+                // Tambahkan ke daftar samping radar
+                const item = document.createElement('div');
+                item.className = 'p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2';
+                item.innerHTML = `
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold text-white truncate">${sess.name}</p>
+                        <p class="text-[11px] font-mono text-emerald-400">${sess.id} • ${sess.ping}</p>
+                    </div>
+                    <button onclick="switchMainView('session', '${sess.id}')" class="px-2.5 py-1.5 rounded-lg bg-blue-600/20 text-blue-400 text-[11px] font-semibold hover:bg-blue-600/30 cursor-pointer">
+                        Buka Layar
+                    </button>
+                `;
+                listEl.appendChild(item);
+            });
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // 7. Screen Share Browser Lokal
+        async function startLiveBrowserCapture() {
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+                    showToast('Browser Anda tidak mendukung tangkapan layar langsung.');
+                    return;
+                }
+                const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+                openRemoteSessionTab(myDeviceId, 'Layar Host Lokal (' + myDeviceId + ')', 'Live Screen Share', stream);
+                stream.getVideoTracks()[0].onended = () => {
+                    showToast('Berbagi layar lokal dihentikan.');
+                };
+            } catch (err) {
+                showToast('Berbagi layar dibatalkan atau diblokir izin browser.');
+            }
+        }
+
+        // 8. Navigasi Sub-Halaman & Sidebar
+        function navigateSubPage(pageKey) {
+            switchMainView('dashboard');
+            ['home', 'addressbook', 'network', 'recordings', 'downloads', 'settings'].forEach(key => {
+                const sec = document.getElementById(`subpage-${key}`);
+                if (sec) sec.classList.toggle('hidden', key !== pageKey);
+            });
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                const active = btn.getAttribute('data-nav') === pageKey;
+                btn.className = active
+                    ? 'nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium bg-blue-600/15 text-blue-400 border border-blue-500/25 transition cursor-pointer'
+                    : 'nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition cursor-pointer';
+            });
+
+            // Tutup mobile drawer jika terbuka
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('mobileSidebarBackdrop');
+            if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+                sidebar.classList.add('-translate-x-full');
+                backdrop.classList.add('hidden');
+            }
+        }
+
+        function toggleMobileSidebar() {
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('mobileSidebarBackdrop');
+            sidebar.classList.toggle('-translate-x-full');
+            backdrop.classList.toggle('hidden');
+        }
+
+        function filterSidebarMenu(query) {
+            const q = query.toLowerCase();
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.style.display = btn.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+            });
+        }
+
+        // 9. Render Kartu Perangkat, Log & Grafik
+        function renderDevices() {
+            const recentGrid = document.getElementById('recentDevicesGrid');
+            const addrGrid = document.getElementById('addressBookGrid');
+            const countBadge = document.getElementById('sidebarDeviceCount');
+            if (countBadge) countBadge.textContent = managedDevices.length;
+
+            const buildCard = (dev) => `
+                <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 hover:border-blue-500/40 transition flex flex-col justify-between gap-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="w-9 h-9 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-blue-400">
+                            <i data-lucide="${dev.os.includes('Android') ? 'smartphone' : 'monitor'}" class="w-4 h-4"></i>
+                        </div>
+                        <span class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            dev.status === 'online' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-800 text-slate-500'
+                        }">
+                            <span class="w-1.5 h-1.5 rounded-full ${dev.status === 'online' ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                            ${dev.status === 'online' ? 'Online' : 'Offline'}
+                        </span>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-bold text-white truncate">${dev.name}</h4>
+                        <p class="text-[11px] font-mono text-slate-400 mt-0.5">${dev.id}</p>
+                        <p class="text-[10px] text-slate-500 mt-0.5">${dev.os}</p>
+                    </div>
+                    <button onclick="quickConnectPreset('${dev.id}', '${dev.name}', '${dev.os}')"
+                        class="w-full py-2 rounded-xl bg-blue-600/15 hover:bg-blue-600 text-blue-400 hover:text-white text-xs font-semibold transition cursor-pointer">
+                        Hubungkan
+                    </button>
+                </div>
+            `;
+
+            if (recentGrid) recentGrid.innerHTML = managedDevices.map(buildCard).join('');
+            if (addrGrid) addrGrid.innerHTML = managedDevices.map(buildCard).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function renderAuditLogs() {
+            const tbody = document.getElementById('auditLogsTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = auditLogs.map(log => `
+                <tr>
+                    <td class="px-4 py-3 text-slate-400 font-mono">${log.time}</td>
+                    <td class="px-4 py-3 font-medium text-white">${log.device}</td>
+                    <td class="px-4 py-3 text-slate-300">${log.operator}</td>
+                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[11px]">${log.status}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        function renderLatencyBars() {
+            const container = document.getElementById('latencyBarsContainer');
+            if (!container) return;
+            container.innerHTML = latencyHistory.map(val => {
+                const hPct = Math.min(100, Math.max(20, val * 4));
+                return `<div class="flex-1 bg-blue-500/30 hover:bg-blue-500 rounded-t-lg transition-all" style="height: ${hPct}%" title="${val} ms"></div>`;
+            }).join('');
+        }
+
+        // 10. Interaksi Ruang Sesi (Drawer, Chat, File, Klik Layar)
+        function toggleSessionDrawer(tabName) {
+            switchDrawerTab(tabName);
+        }
+
+        function switchDrawerTab(tabName) {
+            ['architecture', 'chat', 'files'].forEach(t => {
+                document.getElementById(`dpanel-${t}`).classList.toggle('hidden', t !== tabName);
+                const btn = document.getElementById(`dtab-${t}`);
+                btn.className = t === tabName
+                    ? 'flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600 text-white cursor-pointer'
+                    : 'flex-1 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer';
+            });
+        }
+
+        function handleSimulatedScreenClick(e) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = Math.round(((e.clientX - rect.left) / rect.width) * 1920);
+            const y = Math.round(((e.clientY - rect.top) / rect.height) * 1080);
+            document.getElementById('remoteClickCoords').textContent = `X: ${x}, Y: ${y}`;
+        }
+
+        function sendSessionChat(e) {
+            e.preventDefault();
+            const input = document.getElementById('sessionChatInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+            const box = document.getElementById('sessionChatMessages');
+            const div = document.createElement('div');
+            div.className = 'p-2.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-white ml-4';
+            div.innerHTML = `<span class="text-[10px] text-blue-300 font-semibold block">${operatorProfile.name}</span>${msg}`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+            input.value = '';
+        }
+
+        function handleSimulatedFileTransfer(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const list = document.getElementById('transferredFilesList');
+            const item = document.createElement('div');
+            item.className = 'p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between';
+            item.innerHTML = `<span class="truncate text-slate-200">${file.name}</span><span class="text-emerald-400 font-mono text-[10px]">Terkirim</span>`;
+            list.appendChild(item);
+            showToast(`File "${file.name}" berhasil dikirim via P2P.`);
+        }
+
+        // 11. Modal Tambah Perangkat & Utilitas Umum
+        function openAddDeviceModal() {
+            const m = document.getElementById('addDeviceModal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeAddDeviceModal() {
+            const m = document.getElementById('addDeviceModal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        function submitNewDevice(e) {
+            e.preventDefault();
+            const name = document.getElementById('newDevName').value.trim();
+            const id = document.getElementById('newDevId').value.trim();
+            const os = document.getElementById('newDevOs').value;
+            managedDevices.unshift({ id, name, os, status: 'online', ping: '15ms' });
+            renderDevices();
+            closeAddDeviceModal();
+            showToast(`Perangkat "${name}" ditambahkan ke Buku Alamat.`);
+        }
+
+        function copyMyDeviceId() {
+            const temp = document.createElement('textarea');
+            temp.value = myDeviceId;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast('ID Perangkat disalin: ' + myDeviceId);
+        }
+
+        function setAccentTheme(primary, secondary) {
+            document.documentElement.style.setProperty('--accent-primary', primary);
+            document.documentElement.style.setProperty('--accent-secondary', secondary);
+            showToast('Warna aksen antarmuka diperbarui.');
+        }
+
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            const body = document.body;
+            html.classList.toggle('dark');
+            html.classList.toggle('light');
+            if (html.classList.contains('light')) {
+                body.classList.remove('bg-slate-950', 'text-slate-100');
+                body.classList.add('bg-slate-100', 'text-slate-900');
+            } else {
+                body.classList.add('bg-slate-950', 'text-slate-100');
+                body.classList.remove('bg-slate-100', 'text-slate-900');
+            }
+        }
+
+        function showToast(message) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-700 text-xs text-white shadow-2xl flex items-center gap-2 pointer-events-auto';
+            toast.innerHTML = `<span class="w-2 h-2 rounded-full bg-blue-400"></span><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        }
+
+        // 12. PWA Manifest Dinamis & Instalasi Aplikasi
+        function initPwaSupport() {
+            const manifestObj = {
+                name: 'LinkDesk Enterprise Remote Desktop',
+                short_name: 'LinkDesk',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#0f172a',
+                theme_color: '#3b82f6',
+                icons: [
+                    {
+                        src: 'https://placehold.co/192x192/2563eb/ffffff?text=LD',
+                        sizes: '192x192',
+                        type: 'image/png'
+                    },
+                    {
+                        src: 'https://placehold.co/512x512/2563eb/ffffff?text=LinkDesk',
+                        sizes: '512x512',
+                        type: 'image/png'
+                    }
+                ]
+            };
+            const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
+            const manifestUrl = URL.createObjectURL(blob);
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = manifestUrl;
+            document.head.appendChild(link);
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPwaPrompt = e;
+            });
+        }
+
+        async function promptInstallPwaApp() {
+            if (deferredPwaPrompt) {
+                deferredPwaPrompt.prompt();
+                await deferredPwaPrompt.userChoice;
+                deferredPwaPrompt = null;
+            } else {
+                showToast('Buka menu browser (⋮ / Share) lalu pilih "Instal Aplikasi" atau "Tambahkan ke Layar Utama".');
+            }
+        }
+
+        // Inisialisasi saat halaman dimuat
+        window.addEventListener('DOMContentLoaded', () => {
+            updateDeviceIdDisplays();
+            initPwaSupport();
+            if (window.lucide) lucide.createIcons();
+
+            if (localStorage.getItem('linkdesk_logged_in') === 'true') {
+                enterWorkspace();
+            }
+        });
+    </script>
+</body>
+</html>
